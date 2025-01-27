@@ -3,79 +3,102 @@ import matplotlib.pyplot as plt
 
 class Bandit():
 
-    def __init__(self, K=10, dist='Gaussian', sigma=0.1, rmax=None, params=None):
+    def __init__(self, arms=10, context_size=1, reward_dist='Gaussian', sigma=0.1, heteroscedastic=False, rmax=None, params=None):
         if params is not None:
-            self.K = K = len(params)
+            self.arms, self.contex_size = arms, context_size = np.shape(params)
             self.theta = params
         else:
-            self.K = K
-            self.theta = np.random.rand(K)
-        if dist == 'Gaussian':
-            self.sigma = sigma
-        self.dist = dist
+            self.arms, self.context_size = arms, context_size
+            self.theta = np.random.rand(arms, context_size)
+        if reward_dist == 'Gaussian':
+            if heteroscedastic is True:
+                self.sigma = np.random.rand(arms) * sigma
+            else:
+                self.sigma = [sigma for _ in range(arms)]
+        self.reward_dist = reward_dist
         self.rmax = rmax
 
-    def pull(self, k, n):
-        if self.dist == 'Gaussian':
-            r = np.random.normal(self.theta[k], self.sigma, n)
-        if self.dist == 'Bernoulli':
-            r = np.random.binomial(1, self.theta[k], n)
+    def pull(self, k, x=None):
+        if x is None:
+            x = np.ones(self.context_size)
+        if self.reward_dist == 'Gaussian':
+            r = x @ self.theta[k, :] + np.random.normal(0, self.sigma[k])
+        if self.reward_dist == 'Bernoulli':
+            r = np.random.binomial(1, np.clip(x @ self.theta[k, :], 0, 1))
         return np.clip(r, 0, self.rmax)
+    
+class BanditSet():
+
+    def __init__(self, arms, context_size, separation=0):
+        self.arms = arms
+        self.context_size = context_size
+        self.bandits = []
+        self.collection_size = 0
+        self.separation = separation
+
+    def random_collection(self, collection_size, reward_dist='Gaussian', sigma=0.1, heteroscedastic=False, rmax=1, params=None):
+        self.bandits.append(Bandit(self.arms, self.context_size, reward_dist, sigma, heteroscedastic, rmax, params))
+        self.collection_size += 1
+        for _ in range(collection_size - 1):
+            # rejection sampling based on separation
+            reject = True
+            while(reject):
+                bandit = Bandit(self.arms, self.context_size, reward_dist, sigma, heteroscedastic, rmax, params)
+                reject = False
+                for b in self.bandits:
+                    if np.max(np.abs(b.theta - bandit.theta)) < self.separation:
+                        reject = True
+                        break
+            self.bandits.append(bandit)
+            self.collection_size += 1
+
+    def add_bandit(self, bandit):
+        for b in self.bandits:
+            assert np.max(np.abs(b.theta - bandit.theta)) > self.separation, "Separation condition not met"
+        self.bandits.append(bandit)
+        self.collection_size += 1  
+
+    def extract_test(self):
+        i = np.random.choice(self.collection_size)
+        return i, self.bandits[i]
 
 
-class ContextualBandit():
 
-    def __init__(self, K=10, d=10, dist='Gaussian', sigma=0.1, rmax=None, params=None):
-        if params is not None:
-            self.K, self.d = K, d = np.shape(params)
-            self.theta = params
-        else:
-            self.K, self.d = K, d
-            self.theta = np.random.rand(K, d)
-        if dist == 'Gaussian':
-            self.sigma = sigma
-        self.dist = dist
-        self.rmax = rmax
-
-    def pull(self, k, x, n):
-        if self.dist == 'Gaussian':
-            print(x.T, self.theta[k,:])
-            r = x.T @ self.theta[k, :] + np.random.normal(0, self.sigma, n)
-        if self.dist == 'Bernoulli':
-            r = np.random.binomial(1, x @ self.theta[k, :], n)
-        return np.clip(r, 0, self.rmax)
-
-# testing bandit
-# K = 10
-# bandit = Bandit(K=K, dist='Gaussian', rmax=1)
-# print('paramters vector: ', bandit.mu)
+# test bandit
+# arms = 10
+# context_size = 3
+# bandit = Bandit(arms=arms, context_size=2, reward_dist='Gaussian', sigma=10, heteroscedastic=True, rmax=10)
 # samples=10
-# avg = np.ndarray(shape=bandit.K)
-# std = np.ndarray(shape=bandit.K)
-# for k in np.arange(bandit.K):
-#     r = bandit.pull(k, samples)
+# avg = np.ndarray(shape=bandit.arms)
+# std = np.ndarray(shape=bandit.arms)
+# for k in np.arange(bandit.arms):
+#     contexts = np.random.rand(samples, bandit.context_size)
+#     print(contexts[4])
+#     r = [bandit.pull(k, x) for x in contexts] 
 #     avg[k] = np.mean(r)
 #     std[k] = np.std(r)
-# plt.bar(np.arange(bandit.K), avg, yerr=std/np.sqrt(samples), capsize=5)
+# plt.bar(np.arange(bandit.arms), avg, yerr=std/np.sqrt(samples), capsize=5)
 # plt.xlabel('Arm')
 # plt.ylabel('Average Reward')
 # plt.title('Average Reward with Standard Deviation for Each Arm')
 # plt.show()
 
-# testing contextual bandit
-K = 5
-d = 2
-bandit = ContextualBandit(K=K, d=d, dist='Gaussian', rmax=1)
-samples=10
-avg = np.ndarray(shape=bandit.K)
-std = np.ndarray(shape=bandit.K)
-for k in np.arange(bandit.K):
-    x = np.random.rand(1, d)
-    r = bandit.pull(k, x[0], samples)
-    avg[k] = np.mean(r)
-    std[k] = np.std(r)
-plt.bar(np.arange(bandit.K), avg, yerr=std/np.sqrt(samples), capsize=5)
-plt.xlabel('Arm')
-plt.ylabel('Average Reward')
-plt.title('Average Reward with Standard Deviation for Each Arm')
-plt.show()
+# test collection
+# arms = 2
+# context_size = 1
+# collection_size = 2
+# set = BanditSet(arms, context_size, separation=0.3)
+# set.random_collection(collection_size, reward_dist='Gaussian')
+# set.add_bandit(Bandit(arms, context_size))
+
+# fig, axs = plt.subplots(1, set.collection_size, figsize=(15, 5))
+# for i, bandit in enumerate(set.bandits):
+#     avg_theta = np.mean(bandit.theta, axis=1)
+#     std_theta = np.std(bandit.theta, axis=1)
+#     axs[i].bar(np.arange(bandit.arms), avg_theta, yerr=std_theta, capsize=5)
+#     axs[i].set_title(f'Bandit {i+1}')
+#     axs[i].set_xlabel('Arm')
+#     axs[i].set_ylabel('Theta Value')
+#     axs[i].set_ylim(0, 1)
+# plt.tight_layout()
+# plt.show()
