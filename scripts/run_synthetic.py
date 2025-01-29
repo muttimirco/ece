@@ -1,6 +1,8 @@
 from envs.bandits import BanditSet
 from algs.dt_ece import meta_training, test
 from algs.mUCB import mUCB
+from algs.mTS import mTS
+from scripts.iqm_eval import interquartile_mean
 import numpy as np
 import matplotlib.pyplot as plt
 import os
@@ -9,23 +11,24 @@ import csv
 # experiment parameters
 collection_size = 40
 arms = 40
-separation = 0.04
-reward_dist = 'Bernoulli'
+instance = 'random' #'hard' or 'random'
+separation = 0.2
+reward_dist = 'Bernoulli' #'Gaussian' or 'Bernoulli'
 sigma = 0.5
 heteroscedastic = False
 rmax=5
 context_size = 1
-algorithms = ['DT-ECE', 'mUCB']
-dt_ece_n_samples = 500
+algorithms = ['DT-ECE', 'mUCB', 'mTS']
+dt_ece_n_samples = 400 #int(np.ceil(4 / (separation ** 2))) 
 horizon = 10000
 runs = 20
 misspecification = False
 n_est = 0
+metric = 'mean' # 'iqm' or 'mean
+save = False
 
 
 # setting up
-output_dir = '/Users/mirco/Research/meta/output_coding/repo/data/synthetic/bandits' + str(collection_size) + '_arms' + str(arms) + '_lambda' + str(separation).replace('.', '_') + '_distribution' + str(reward_dist)
-os.makedirs(output_dir, exist_ok=True)
 seeds = np.random.randint(0, 1000, runs)
 regret = np.zeros((runs, horizon, len(algorithms)))
 
@@ -37,7 +40,10 @@ for s, seed in enumerate(seeds):
 
     # create random instance
     collection = BanditSet(arms=arms, context_size=context_size, separation=separation)
-    collection.random_collection(collection_size=collection_size, reward_dist=reward_dist, sigma=sigma, heteroscedastic=heteroscedastic, rmax=rmax)
+    if instance == 'hard':
+        collection.hard_collection(collection_size=collection_size, horizon=horizon)
+    if instance == 'random':
+        collection.random_collection(collection_size=collection_size, reward_dist=reward_dist, sigma=sigma, heteroscedastic=heteroscedastic, rmax=rmax)
     ######### context distribution
 
     # meta training
@@ -50,15 +56,22 @@ for s, seed in enumerate(seeds):
     # run algorithms
     for i, alg in enumerate(algorithms):
         if alg == 'DT-ECE':
-            trajectory = test(b_test, tree, n_samples=dt_ece_n_samples, horizon=horizon)
+            trajectory = test(b_test, tree, n_samples=dt_ece_n_samples, horizon=horizon, adaptive=True, verbose=False)
         elif alg == 'mUCB':
             trajectory = mUCB(est_bandits.bandits, b_test, sigma, horizon)
+        elif alg == 'mTS':
+            prior = [1 / len(est_bandits.bandits) for _ in range(len(est_bandits.bandits))]
+            trajectory = mTS(est_bandits.bandits, b_test, prior, horizon, verbose=False)
         regret[s, :, i] = np.cumsum(np.max(b_test.theta) - np.array(trajectory))
 
 
 # results
-mean_regret = np.mean(regret, axis=0)
-std_regret = np.std(regret, axis=0)
+if metric == 'mean':
+    mean_regret = np.mean(regret, axis=0)
+    std_regret = np.std(regret, axis=0)
+if metric == 'iqm':
+    mean_regret, std_regret = interquartile_mean(regret, axis=0)
+# std_regret = np.std(regret, axis=0)
 conf_interval = 1.96 * std_regret / np.sqrt(runs)
 
 # plot mean regret with confidence intervals
@@ -71,19 +84,27 @@ for i, alg in enumerate(algorithms):
                         alpha=0.2)
 plt.xlabel('Time')
 plt.ylabel('Cumulative Regret')
-plt.title('Mean Cumulative Regret with 95% Confidence Interval\n (Lambda: {:.2f})'.format(separation))
+if metric == 'iqm':
+    plt.title('IQ-Mean Cumulative Regret with 95% Confidence Interval\n (Lambda: {:.2f})'.format(separation))
+if metric == 'mean':
+    plt.title('Mean Cumulative Regret with 95% Confidence Interval\n (Lambda: {:.2f})'.format(separation))
 plt.legend()
-plt.savefig(f'{output_dir}/regret.pdf')
-# seeds to a CSV file
-with open(f'{output_dir}/seeds.csv', 'w', newline='') as f:
-    writer = csv.writer(f)
-    writer.writerow(['Run', 'Seed'])
-    for i, seed in enumerate(seeds):
-        writer.writerow([i, seed])
-# save regret arrays to a CSV file
-for i, alg in enumerate(algorithms):
-    with open(f'{output_dir}/regret_{alg}.csv', 'w', newline='') as f:
+if save:
+    output_dir = '/Users/mirco/Research/meta/output_coding/repo/data/synthetic/bandits' + str(collection_size) + '_arms' + str(arms) + '_lambda' + str(separation).replace('.', '_') + '_distribution_' + str(reward_dist) + '_instance_' + instance + '_eval_' + metric
+    os.makedirs(output_dir, exist_ok=True)
+    plt.savefig(f'{output_dir}/regret.pdf')
+    # seeds to a CSV file
+    with open(f'{output_dir}/seeds.csv', 'w', newline='') as f:
         writer = csv.writer(f)
-        writer.writerow(['Time', 'Mean Regret', 'Confidence Interval'])
-        for t in range(horizon):
-            writer.writerow([t, mean_regret[t, i], conf_interval[t, i]])
+        writer.writerow(['Run', 'Seed'])
+        for i, seed in enumerate(seeds):
+            writer.writerow([i, seed])
+    # save regret arrays to a CSV file
+    for i, alg in enumerate(algorithms):
+        with open(f'{output_dir}/regret_{alg}.csv', 'w', newline='') as f:
+            writer = csv.writer(f)
+            writer.writerow(['Time', 'Mean Regret', 'Confidence Interval'])
+            for t in range(horizon):
+                writer.writerow([t, mean_regret[t, i], conf_interval[t, i]])
+else:
+    plt.show()

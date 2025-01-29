@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 separation = 0.2
 sigma = 0.5
 collection = BanditSet(arms=10, context_size=1, separation=separation)
-collection.random_collection(collection_size=20, reward_dist='Gaussian', sigma=sigma, heteroscedastic=True, rmax=10)
+collection.random_collection(collection_size=20, reward_dist='Bernoulli', sigma=sigma, heteroscedastic=True, rmax=10)
 est_bandits, tree = meta_training(collection, context_dist=None, n_est=0)
 
 # extract a test task
@@ -17,9 +17,9 @@ b_test = est_bandits.bandits[task_id]
 a_star = np.argmax(b_test.theta)
 
 # test run
-horizon = 10000
-n_samples = 10 # int(np.ceil(np.log(horizon) / (separation ** 2)))
-trajectory = test(b_test, tree, n_samples=n_samples, horizon=horizon, verbose=True)
+horizon = 1000
+n_samples = 20 # int(np.ceil(np.log(horizon) / (separation ** 2)))
+trajectory = test(b_test, tree, n_samples=n_samples, horizon=horizon, adaptive=True, verbose=True)
 print("a_star: ", a_star)
 print()
 

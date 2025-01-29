@@ -3,9 +3,9 @@ import matplotlib.pyplot as plt
 
 class Bandit():
 
-    def __init__(self, arms=10, context_size=1, reward_dist='Gaussian', sigma=0.1, heteroscedastic=False, rmax=None, params=None):
+    def __init__(self, arms=10, context_size=1, reward_dist='Bernoulli', sigma=0.1, heteroscedastic=False, rmax=None, params=None):
         if params is not None:
-            self.arms, self.contex_size = arms, context_size = np.shape(params)
+            self.arms, self.context_size = np.shape(params)
             self.theta = params
         else:
             self.arms, self.context_size = arms, context_size
@@ -51,6 +51,17 @@ class BanditSet():
                         break
             self.bandits.append(bandit)
             self.collection_size += 1
+
+    def hard_collection(self, collection_size, horizon):
+        if self.arms < 2 * collection_size:
+            raise ValueError("Number of arms is not enough for the ahrd instance (arms < 2 * collection_size)")
+        for i in range(collection_size):
+            theta = np.zeros(shape=(self.arms, self.context_size))
+            theta[0:collection_size] = 1 - 1 / np.sqrt(horizon)
+            theta[i] = 1
+            theta[collection_size:] = 1 - 1 / np.sqrt(horizon) - self.separation - 0.01
+            theta[collection_size + i] = 1 - 1 / np.sqrt(horizon)
+            self.bandits.append(Bandit(self.arms, self.context_size, reward_dist='Bernoulli', params=theta))
 
     def add_bandit(self, bandit):
         for b in self.bandits:
@@ -102,3 +113,10 @@ class BanditSet():
 #     axs[i].set_ylim(0, 1)
 # plt.tight_layout()
 # plt.show()
+
+# test hard collection
+# arms = 20
+# context_size = 1
+# collection_size = 10
+# collection = BanditSet(arms, context_size, separation=0.4)
+# collection.hard_collection(collection_size, horizon=1000)

@@ -1,4 +1,5 @@
 from envs.bandits import Bandit, BanditSet
+from scipy.stats import binomtest
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -9,8 +10,8 @@ class Node():
         self.left = None
         self.right = None
 
-def compute_even_split(bandits, separation, thresh_type='median'):
-    split_index = 0
+def compute_even_split(bandits, separation, thresh_type='discretized'):
+    split_index = -1
     for arm in range(bandits[0].arms):
         params = [b.theta[arm] for b in bandits]
         if thresh_type == 'median':
@@ -23,7 +24,7 @@ def compute_even_split(bandits, separation, thresh_type='median'):
                 split_thresh = thresh
                 split_arm = arm
         if thresh_type == 'discretized':
-            for thresh in np.linspace(0, 1, int(np.ceil(4. / separation))):
+            for thresh in np.linspace(0, 1, 100):
                 left = np.sum(params <= thresh - separation / 2)
                 right = np.sum(params > thresh + separation / 2)
                 index = min(left, right)
@@ -49,6 +50,15 @@ def compute_depth(node, depth=0):
         return depth
     return max(compute_depth(node.left, depth + 1), compute_depth(node.right, depth + 1))
 
+def compute_separation(bandits):
+    true_separation = 1
+    for i, b in enumerate(bandits):
+        for j in range(i+1, len(bandits)):
+            sep = np.max(np.abs(b.theta - bandits[j].theta))
+            if sep < true_separation:
+                true_separation = sep
+    return sep
+
 def meta_training(bandits, context_dist, n_est=0):
     collection_size = bandits.collection_size
     arms = bandits.arms
@@ -72,18 +82,45 @@ def meta_training(bandits, context_dist, n_est=0):
 
     return est_bandits, root
 
-def test(b_test, tree, n_samples, horizon, verbose=False):
+def test(b_test, tree, n_samples, horizon, adaptive=False, verbose=False):
     step = 0
     trajectory = []
-    while(step < horizon - n_samples):
-        step = step + n_samples
+    while(step < horizon):
         test = tree.test
+        if adaptive:
+            if verbose:
+                print("adaptive sampling")
+            samples = []
+            successes = 0
+            confidence = 0.05
+            for m in range(1, min(n_samples, horizon - step)):
+                sample = b_test.pull(test[0])
+                step = step + 1
+                if sample == 1:
+                    successes += 1
+                samples = samples + [sample]
+                statistic = binomtest(successes, m, test[1], 'two-sided')
+                if verbose:
+                    print()
+                    print("m: ", m)
+                    print("successes:", successes)
+                    print("pvalue:", statistic.pvalue)
+                    print("confidence:", confidence)
+                    print("samples: ", samples)
+                    print()
+                if statistic.pvalue < confidence:
+                    break
+        else:
+            step = step + min(n_samples, horizon - step)
+            samples = [b_test.pull(test[0]) for _ in range(n_samples)]
+        trajectory = trajectory + samples
         if verbose:
             print()
             print("step: ", step)
             print("test: ", test)
-        samples = [b_test.pull(test[0]) for _ in range(n_samples)]
-        trajectory = trajectory + samples
+            true_separation = compute_separation(tree.bandits)
+            print("true separation", true_separation)
+            print("n_samples", n_samples)
         if np.mean(samples) <= test[1]:
             tree = tree.left
             if verbose:
