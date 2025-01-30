@@ -31,8 +31,8 @@ def mTS(bandits, b_test, prior, horizon, verbose=False):
 # sigma = 0.2
 # horizon = 10000
 # collection = BanditSet(arms=40, context_size=1, separation=separation)
-# collection.random_collection(collection_size=40, reward_dist='Bernoulli')
-# # collection.hard_collection(collection_size=5, horizon=horizon)
+# # collection.random_collection(collection_size=40, reward_dist='Bernoulli')
+# collection.hard_collectionTS(collection_size=20, horizon=horizon)
 # task_id = np.random.choice(len(collection.bandits))
 # b_test = collection.bandits[task_id]
 # a_star = np.argmax(b_test.theta)

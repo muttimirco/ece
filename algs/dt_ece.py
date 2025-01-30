@@ -59,10 +59,11 @@ def compute_separation(bandits):
                 true_separation = sep
     return sep
 
-def meta_training(bandits, context_dist, n_est=0):
+def meta_training(bandits, context_dist=None, n_est=0):
     collection_size = bandits.collection_size
     arms = bandits.arms
     context_size = bandits.context_size
+    context_dist = context_dist
 
     # estimation
     est_bandits = BanditSet(arms, context_size)

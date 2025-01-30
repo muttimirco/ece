@@ -27,6 +27,13 @@ class Bandit():
             r = np.random.binomial(1, np.clip(x @ self.theta[k, :], 0, 1))
         return np.clip(r, 0, self.rmax)
     
+    def compute_contextual_mean(self, context_distrubution, n_context=1000):
+        contexts = [context_distrubution.sample() for _ in range(samples)]
+        mean = np.zeros(self.arms)
+        for k in range(self.arms):
+            r = [self.pull(k, x
+
+    
 class BanditSet():
 
     def __init__(self, arms, context_size, separation=0):
@@ -63,6 +70,17 @@ class BanditSet():
             theta[collection_size + i] = 1 - 1 / np.sqrt(horizon)
             self.bandits.append(Bandit(self.arms, self.context_size, reward_dist='Bernoulli', params=theta))
 
+    def hard_collectionTS(self, collection_size, horizon):
+        if self.arms < 2 * collection_size:
+            raise ValueError("Number of arms is not enough for the ahrd instance (arms < 2 * collection_size)")
+        for i in range(collection_size):
+            theta = np.zeros(shape=(self.arms, self.context_size))
+            theta[0:collection_size] = 0.5
+            theta[i] = 0.5 + 1 / np.sqrt(horizon)
+            theta[collection_size:] = 0.5 - self.separation - 0.01
+            theta[collection_size + i] = 0.5
+            self.bandits.append(Bandit(self.arms, self.context_size, reward_dist='Bernoulli', params=theta))
+
     def add_bandit(self, bandit):
         for b in self.bandits:
             assert np.max(np.abs(b.theta - bandit.theta)) > self.separation, "Separation condition not met"
@@ -72,6 +90,18 @@ class BanditSet():
     def extract_test(self):
         i = np.random.choice(self.collection_size)
         return i, self.bandits[i]
+    
+
+class ContextDistribution():
+
+    def __init__(self, context_size, context_bound, dist='uniform'):
+        self.context_size = context_size
+        self.context_bound = context_bound
+        self.dist = dist
+
+    def sample(self):
+        if self.dist == 'uniform':
+            return np.random.uniform(0, self.context_bound, self.context_size)
 
 
 
