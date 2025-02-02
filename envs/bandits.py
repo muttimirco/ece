@@ -1,6 +1,9 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
+def sigmoid(x, alpha=4.0, beta=2.):
+    return 1 / (1 + np.exp(-alpha * (x - beta)))
+
 class Bandit():
 
     def __init__(self, arms=10, context_size=1, reward_dist='Bernoulli', sigma=0.1, heteroscedastic=False, rmax=None, params=None):
@@ -9,7 +12,7 @@ class Bandit():
             self.theta = params
         else:
             self.arms, self.context_size = arms, context_size
-            self.theta = np.random.rand(arms, context_size)
+            self.theta = np.random.rand(arms, context_size) * context_size
         if reward_dist == 'Gaussian':
             if heteroscedastic is True:
                 self.sigma = np.random.rand(arms) * sigma
@@ -17,6 +20,8 @@ class Bandit():
                 self.sigma = [sigma for _ in range(arms)]
         self.reward_dist = reward_dist
         self.rmax = rmax
+        if context_size == 1:
+            self.mu = self.theta
 
     def pull(self, k, x=None):
         if x is None:
@@ -24,14 +29,32 @@ class Bandit():
         if self.reward_dist == 'Gaussian':
             r = x @ self.theta[k, :] + np.random.normal(0, self.sigma[k])
         if self.reward_dist == 'Bernoulli':
-            r = np.random.binomial(1, np.clip(x @ self.theta[k, :], 0, 1))
+            if self.context_size == 1:
+                r = np.random.binomial(1, np.clip(self.theta[k, :], 0, 1))
+            else:
+                r = np.random.binomial(1, sigmoid(x @ self.theta[k, :]))
         return np.clip(r, 0, self.rmax)
     
     def compute_contextual_mean(self, context_distrubution, n_context=1000):
-        contexts = [context_distrubution.sample() for _ in range(samples)]
-        mean = np.zeros(self.arms)
+        self.mu = np.zeros(shape=(self.arms, 1))
         for k in range(self.arms):
-            r = [self.pull(k, x
+            samples = []
+            for n in range(n_context):
+                x = context_distrubution.sample(1)
+                samples = samples + [sigmoid(x @ self.theta[k, :])]
+            self.mu[k] = np.mean(samples)
+
+    def optimal_arm(self, x):
+        if self.context_size == 1:
+            return np.argmax([self.theta[k, :] for k in range(self.arms)])
+        else:
+            return np.argmax([sigmoid(x @ self.theta[k, :]) for k in range(self.arms)])
+    
+    def optimal_value(self, x):
+        if self.context_size == 1:
+            return np.max([self.theta[k, :] for k in range(self.arms)])
+        else:
+            return np.max([sigmoid(x @ self.theta[k, :]) for k in range(self.arms)])
 
     
 class BanditSet():
@@ -43,17 +66,21 @@ class BanditSet():
         self.collection_size = 0
         self.separation = separation
 
-    def random_collection(self, collection_size, reward_dist='Gaussian', sigma=0.1, heteroscedastic=False, rmax=1, params=None):
+    def random_collection(self, collection_size, reward_dist='Gaussian', sigma=0.1, heteroscedastic=False, rmax=1, params=None, context_distribution=None):
         self.bandits.append(Bandit(self.arms, self.context_size, reward_dist, sigma, heteroscedastic, rmax, params))
+        if self.context_size > 1:
+            self.bandits[0].compute_contextual_mean(context_distribution)
         self.collection_size += 1
         for _ in range(collection_size - 1):
             # rejection sampling based on separation
             reject = True
             while(reject):
                 bandit = Bandit(self.arms, self.context_size, reward_dist, sigma, heteroscedastic, rmax, params)
+                if self.context_size > 1:
+                    bandit.compute_contextual_mean(context_distribution)
                 reject = False
                 for b in self.bandits:
-                    if np.max(np.abs(b.theta - bandit.theta)) < self.separation:
+                    if np.max(np.abs(b.mu - bandit.mu)) < self.separation:
                         reject = True
                         break
             self.bandits.append(bandit)
@@ -94,14 +121,20 @@ class BanditSet():
 
 class ContextDistribution():
 
-    def __init__(self, context_size, context_bound, dist='uniform'):
+    def __init__(self, context_size, context_bound=1, dist='uniform'):
         self.context_size = context_size
         self.context_bound = context_bound
         self.dist = dist
+        if context_size == 1:
+            self.singleton = True
+        else:
+            self.singleton = False
 
-    def sample(self):
+    def sample(self, n_samples):
+        if self.singleton:
+            return np.array([1])
         if self.dist == 'uniform':
-            return np.random.uniform(0, self.context_bound, self.context_size)
+            return np.random.uniform(0, self.context_bound, size=(n_samples, self.context_size))
 
 
 
@@ -150,3 +183,10 @@ class ContextDistribution():
 # collection_size = 10
 # collection = BanditSet(arms, context_size, separation=0.4)
 # collection.hard_collection(collection_size, horizon=1000)
+
+# test context distribution
+# bandit = Bandit(arms=5, context_size=2)
+# context_dist = ContextDistribution(context_size=2, context_bound=1)
+# bandit.compute_contextual_mean(context_dist)
+# print("context", context_dist.sample(1))
+# print("pull", bandit.pull(0, x=context_dist.sample(1)))

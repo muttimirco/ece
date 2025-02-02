@@ -13,7 +13,7 @@ class Node():
 def compute_even_split(bandits, separation, thresh_type='discretized'):
     split_index = -1
     for arm in range(bandits[0].arms):
-        params = [b.theta[arm] for b in bandits]
+        params = [b.mu[arm] for b in bandits]
         if thresh_type == 'median':
             thresh = np.median(params)
             left = np.sum(params <= thresh - separation / 2)
@@ -39,8 +39,8 @@ def compute_decision_tree(node, separation):
     if len(bandits) == 1:
         return
     test = compute_even_split(bandits, separation)
-    left = [b for b in bandits if b.theta[test[0]] <= test[1] + separation / 2]
-    right = [b for b in bandits if b.theta[test[0]] > test[1] - separation / 2]
+    left = [b for b in bandits if b.mu[test[0]] <= test[1] + separation / 2]
+    right = [b for b in bandits if b.mu[test[0]] > test[1] - separation / 2]
     node.test, node.left, node.right = test, Node(left), Node(right)
     compute_decision_tree(node.left, separation)
     compute_decision_tree(node.right, separation)
@@ -54,7 +54,7 @@ def compute_separation(bandits):
     true_separation = 1
     for i, b in enumerate(bandits):
         for j in range(i+1, len(bandits)):
-            sep = np.max(np.abs(b.theta - bandits[j].theta))
+            sep = np.max(np.abs(b.mu - bandits[j].mu))
             if sep < true_separation:
                 true_separation = sep
     return sep
@@ -141,6 +141,76 @@ def test(b_test, tree, n_samples, horizon, adaptive=False, verbose=False):
     samples = [b_test.pull(a_hat) for _ in range(horizon - step)]
     trajectory = trajectory + samples
     return trajectory
+
+def test_contextual(b_test, context_dist, tree, n_samples, horizon, adaptive=False, verbose=False):
+    step = 0
+    trajectory = []
+    trajectory_star = []
+    while(step < horizon):
+        test = tree.test
+        samples = []
+        samples_star = []
+        if adaptive:
+            if verbose:
+                print("adaptive sampling")
+            successes = 0
+            confidence = 0.05
+        for m in range(1, min(n_samples, horizon - step)):
+            x_sample = context_dist.sample(1)
+            sample = b_test.pull(test[0], x=x_sample)
+            step = step + 1
+            samples = samples + [sample.item()]
+            samples_star = samples_star + [b_test.optimal_value(x_sample)]
+            if adaptive:
+                if sample == 1:
+                    successes += 1
+                statistic = binomtest(successes, m, test[1], 'two-sided')
+                if verbose:
+                    print()
+                    print("m: ", m)
+                    print("successes:", successes)
+                    print("pvalue:", statistic.pvalue)
+                    print("confidence:", confidence)
+                    print("samples: ", samples)
+                    print()
+                if statistic.pvalue < confidence:
+                    break
+        trajectory = trajectory + samples
+        trajectory_star = trajectory_star + samples_star
+        if verbose:
+            print()
+            print("step: ", step)
+            print("test: ", test)
+            true_separation = compute_separation(tree.bandits)
+            print("true separation", true_separation)
+            print("n_samples", n_samples)
+        if np.mean(samples) <= test[1]:
+            tree = tree.left
+            if verbose:
+                print("mean: ", np.mean(samples), " <= ", test[1], " go left")
+        else:
+            tree = tree.right
+            if verbose:
+                print("mean: ", np.mean(samples), " > ", test[1], " go right")
+        if len(tree.bandits) == 1:
+            if verbose:
+                print("task identified!")
+            break
+    b_hat = tree.bandits[0]
+    for t in range(horizon - step):
+        x_sample = context_dist.sample(1)
+        a_hat = b_hat.optimal_arm(x_sample)
+        sample = b_test.pull(a_hat, x=x_sample)
+        trajectory = trajectory + [sample.item()]
+        trajectory_star = trajectory_star + [b_test.optimal_value(x_sample)]
+        if verbose:
+            a_star = b_test.optimal_arm(x_sample)
+            print("x: ", x_sample)
+            print("mu_hat: ", b_hat.optimal_value(x_sample))
+            print("best arm: ", a_hat)
+            print("mu_star: ", b_test.optimal_value(x_sample))
+            print("true best arm: ", a_star)
+    return trajectory, trajectory_star
 
 
 

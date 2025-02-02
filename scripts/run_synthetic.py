@@ -9,17 +9,17 @@ import os
 import csv
 
 # experiment parameters
-collection_size = 20
+collection_size = 40
 arms = 40
-instance = 'hardTS' #'hard' or 'random' or 'hardTS'
-separation = 0.45
+instance = 'random' #'hard' or 'random' or 'hardTS'
+separation = 0.4
 reward_dist = 'Bernoulli' #'Gaussian' or 'Bernoulli'
 sigma = 0.5
 heteroscedastic = False
 rmax=5
 context_size = 1
 algorithms = ['DT-ECE', 'mUCB', 'mTS']
-dt_ece_n_samples = 100 #int(np.ceil(4 / (separation ** 2))) 
+dt_ece_n_samples = 500 #int(np.ceil(4 / (separation ** 2))) 
 horizon = 10000
 runs = 20
 misspecification = False
