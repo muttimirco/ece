@@ -2,3 +2,5 @@ path
 .DS_Store
 */__pycache__/
 /data/
+.vscode/
+old_venv

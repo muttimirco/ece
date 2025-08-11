@@ -88,7 +88,7 @@ class BanditSet():
 
     def hard_collection(self, collection_size, horizon):
         if self.arms < 2 * collection_size:
-            raise ValueError("Number of arms is not enough for the ahrd instance (arms < 2 * collection_size)")
+            raise ValueError("Number of arms is not enough for the hard instance (arms < 2 * collection_size)")
         for i in range(collection_size):
             theta = np.zeros(shape=(self.arms, self.context_size))
             theta[0:collection_size] = 1 - 1 / np.sqrt(horizon)
@@ -99,7 +99,7 @@ class BanditSet():
 
     def hard_collectionTS(self, collection_size, horizon):
         if self.arms < 2 * collection_size:
-            raise ValueError("Number of arms is not enough for the ahrd instance (arms < 2 * collection_size)")
+            raise ValueError("Number of arms is not enough for the hard instance (arms < 2 * collection_size)")
         for i in range(collection_size):
             theta = np.zeros(shape=(self.arms, self.context_size))
             theta[0:collection_size] = 0.5
